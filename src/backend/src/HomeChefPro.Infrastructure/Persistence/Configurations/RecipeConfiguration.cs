@@ -29,6 +29,9 @@ public sealed class RecipeConfiguration : IEntityTypeConfiguration<Recipe>
 
         builder.Property(x => x.SuggestedPriceUsd).HasColumnType("numeric(12,4)");
         builder.Property(x => x.SellingPriceUsd).HasColumnType("numeric(12,4)");
+        builder.Property(x => x.SalePortionQuantity).HasColumnType("numeric(12,4)");
+        builder.Ignore(x => x.IsSellable);
+        builder.Ignore(x => x.SaleDisplayName);
 
         builder.Property(x => x.PrepTimeMinutes);
         builder.Property(x => x.ImageUrl);

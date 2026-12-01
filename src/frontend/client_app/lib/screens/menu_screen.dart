@@ -101,7 +101,8 @@ class _MenuScreenState extends State<MenuScreen> {
           }
 
           final allDishes = (snap.data ?? const <RecipeSummary>[])
-              .where((d) => !d.isSubRecipe)
+              // Platos y preparaciones puestas a la venta (salsa por kilo, etc.).
+              .where((d) => d.isSellable)
               .toList();
 
           // Etapa 3: lista de tags que tienen al menos un plato.
@@ -478,6 +479,14 @@ class _EditorialDishCard extends StatelessWidget {
                         color: palette.ink,
                       ),
                     ),
+                    // Preparación vendida por cantidad: "Presentación: 1 kg".
+                    if (dish.salePortionLabel != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Presentación: ${dish.salePortionLabel}',
+                        style: TextStyle(fontSize: 12, color: palette.inkSoft),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -489,7 +498,9 @@ class _EditorialDishCard extends StatelessWidget {
                         ),
                         const Spacer(),
                         Text(
-                          '\$${(dish.sellingPriceUsd ?? 0).toStringAsFixed(0)}',
+                          // Sin decimales si el precio es entero; con dos si no
+                          // (antes 3.50 se mostraba como "4").
+                          '\$${(dish.sellingPriceUsd ?? 0).toStringAsFixed((dish.sellingPriceUsd ?? 0) % 1 == 0 ? 0 : 2)}',
                           style: TextStyle(
                             fontFamily: 'Instrument Serif',
                             fontSize: 22,

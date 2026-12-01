@@ -12,7 +12,8 @@ public sealed record AddSubRecipeComponentCommand(
     Guid SubRecipeId,
     decimal Quantity,
     string? Notes = null,
-    int DisplayOrder = 0) : IRequest<Guid>;
+    int DisplayOrder = 0,
+    decimal WastePct = 0m) : IRequest<Guid>;
 
 public sealed class AddSubRecipeComponentValidator : AbstractValidator<AddSubRecipeComponentCommand>
 {
@@ -23,6 +24,7 @@ public sealed class AddSubRecipeComponentValidator : AbstractValidator<AddSubRec
             .NotEqual(x => x.RecipeId)
             .WithMessage("A recipe cannot contain itself.");
         RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.WastePct).GreaterThanOrEqualTo(0).LessThan(100);
         RuleFor(x => x.Notes).MaximumLength(200);
     }
 }
@@ -48,8 +50,31 @@ public sealed class AddSubRecipeComponentHandler(
             ?? throw new NotFoundException(nameof(Recipe), request.SubRecipeId);
 
         if (!sub.IsSubRecipe)
-            throw new InvalidOperationException(
-                $"Recipe {sub.Id} is not a sub-recipe and cannot be used as a component.");
+            throw new HomeChefPro.Domain.Common.DomainException(
+                $"'{sub.Name}' es un plato final y no se puede usar como componente. " +
+                "Créala como preparación (sub-receta) para poder usarla dentro de otras recetas.");
+
+        // Ciclos: si desde la sub-receta ya se llega a esta receta, agregarla
+        // crearía un bucle (A contiene B y B contiene A). La base de datos también
+        // lo impide con un trigger, pero aquí devolvemos un mensaje claro.
+        var edges = await db.RecipeComponents
+            .AsNoTracking()
+            .Where(c => c.SubRecipeId != null)
+            .Select(c => new { c.ParentRecipeId, SubRecipeId = c.SubRecipeId!.Value })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var childrenOf = edges.ToLookup(e => e.ParentRecipeId, e => e.SubRecipeId);
+        var pending = new Stack<Guid>();
+        var seen = new HashSet<Guid>();
+        pending.Push(request.SubRecipeId);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current == request.RecipeId)
+                throw new HomeChefPro.Domain.Common.DomainException(
+                    $"No se puede agregar '{sub.Name}': ya contiene (directa o indirectamente) a esta receta.");
+            if (!seen.Add(current)) continue;
+            foreach (var child in childrenOf[current]) pending.Push(child);
+        }
 
         var dup = await db.RecipeComponents
             .AsNoTracking()
@@ -67,7 +92,8 @@ public sealed class AddSubRecipeComponentHandler(
             notes: request.Notes,
             displayOrder: request.DisplayOrder,
             clock: clock,
-            id: null);
+            id: null,
+            wastePct: request.WastePct);
 
         db.RecipeComponents.Add(component);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

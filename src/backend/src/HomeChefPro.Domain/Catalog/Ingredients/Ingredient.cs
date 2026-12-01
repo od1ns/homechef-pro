@@ -17,6 +17,13 @@ public sealed class Ingredient : AggregateRoot<Guid>
     public string? Description { get; private set; }
     public UseUnit UseUnit { get; private set; }
 
+    /// <summary>
+    /// Comida (materia prima) o empaque (envase, bolsa, etiqueta). El empaque se
+    /// compra y se lleva en inventario igual, pero se costea por unidad vendida.
+    /// </summary>
+    public IngredientKind Kind { get; private set; }
+    public bool IsPackaging => Kind == IngredientKind.Packaging;
+
     public decimal CurrentStockUseUnit { get; private set; }
     public decimal ReorderPointUseUnit { get; private set; }
     public decimal MinimumStockUseUnit { get; private set; }
@@ -35,10 +42,12 @@ public sealed class Ingredient : AggregateRoot<Guid>
         string name,
         string? description,
         UseUnit useUnit,
+        IngredientKind kind,
         decimal reorderPoint,
         decimal minimumStock,
         DateTimeOffset now)
     {
+        Kind = kind;
         Id = id;
         Name = name;
         Description = description;
@@ -59,7 +68,8 @@ public sealed class Ingredient : AggregateRoot<Guid>
         decimal minimumStock = 0m,
         string? description = null,
         TimeProvider? clock = null,
-        Guid? id = null)
+        Guid? id = null,
+        IngredientKind kind = IngredientKind.Food)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainException("Ingredient name is required.");
@@ -76,9 +86,16 @@ public sealed class Ingredient : AggregateRoot<Guid>
             name.Trim(),
             string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
             useUnit,
+            kind,
             reorderPoint,
             minimumStock,
             now);
+    }
+
+    public void ChangeKind(IngredientKind kind, TimeProvider? clock = null)
+    {
+        Kind = kind;
+        Touch(clock);
     }
 
     public void Rename(string name, TimeProvider? clock = null)

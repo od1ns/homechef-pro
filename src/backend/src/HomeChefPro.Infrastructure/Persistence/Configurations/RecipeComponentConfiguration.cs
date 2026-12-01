@@ -22,6 +22,8 @@ public sealed class RecipeComponentConfiguration : IEntityTypeConfiguration<Reci
         builder.Property(x => x.IngredientId);
         builder.Property(x => x.SubRecipeId);
         builder.Property(x => x.Quantity).HasColumnType("numeric(14,4)");
+        builder.Property(x => x.WastePct).HasColumnType("numeric(5,2)");
+        builder.Ignore(x => x.GrossQuantity);
         builder.Property(x => x.Notes).HasMaxLength(200);
         builder.Property(x => x.DisplayOrder);
         builder.Property(x => x.CreatedAt);

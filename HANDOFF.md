@@ -25,6 +25,13 @@ SaaS multi-tenant para cocineros/negocios de comida a domicilio: app del cliente
 
 `STATE.md` (punto de entrada), `docs\API.md`, `docs\DEPLOY.md`, `docs\SMOKE.md`, `docs\HANDOFF-2026-05-08.md`, `docs\HANDOFF-2026-05-09.md`, `docs\audits\`, `docs\premortems\`, `design_handoff_homechef_pro\`.
 
+## 3b. Costeo de recetas (1 de diciembre de 2026)
+
+Preparaciones vendibles por cantidad (salsa por kilo, carne mechada por kilo),
+merma, empaque y calculadora de producción. Leer `docs\COSTEO.md`. Las bases de
+datos existentes necesitan `src\database\schema\23_sellable_preparations.sql`
+(pasos en `deploy\MIGRATIONS.md`) antes de arrancar la API nueva.
+
 ## 4. Push (cuenta distinta)
 
 El remoto usa SSH con la cuenta `od1ns`. El push requiere la llave SSH de esa cuenta configurada en `C:\Users\Toor\.ssh\config`:

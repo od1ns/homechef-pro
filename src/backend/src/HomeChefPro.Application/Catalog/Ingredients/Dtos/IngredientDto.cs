@@ -13,7 +13,8 @@ public sealed record IngredientDto(
     bool IsBelowReorderPoint,
     bool IsBelowMinimumStock,
     bool IsOutOfStock,
-    IReadOnlyList<IngredientPresentationDto> Presentations);
+    IReadOnlyList<IngredientPresentationDto> Presentations,
+    string Kind = "food");
 
 public sealed record IngredientPresentationDto(
     Guid Id,

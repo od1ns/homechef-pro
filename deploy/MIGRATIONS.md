@@ -57,6 +57,40 @@ respuestas del onboarding del cliente persistan entre dispositivos.
 ./scripts/apply-migration.sh 13_customer_preferences.sql
 ```
 
+## Migración del 2026-12-01
+
+### `23_sellable_preparations.sql` — preparaciones vendibles, merma y empaque
+
+Agrega `ingredients.kind`, `recipes.sale_portion_quantity`,
+`recipe_components.waste_pct`, `order_items.unit_cost_usd`, y reemplaza las
+vistas de costo (`recipe_ingredient_flat`, `dish_profit_margin`,
+`ingredient_daily_consumption`, `sales_daily_summary`) además de crear
+`sale_item_ingredient_flat` y `sale_item_cost_usd`. Detalle funcional en
+`docs/COSTEO.md`.
+
+Este archivo **sí es idempotente**: se puede ejecutar más de una vez sin error.
+No borra datos; los registros existentes quedan con merma 0, tipo "comida" y
+sin porción de venta, es decir, con el mismo costo que tenían.
+
+Aplica si: la base de datos ya existía antes del 2026-12-01. Hay que aplicarlo
+**antes** de arrancar la API nueva, porque la API ya lee esas columnas.
+
+```powershell
+docker cp 'D:\Desarrollo\HomeChef Pro\src\database\schema\23_sellable_preparations.sql' homechef-postgres:/tmp/23_sellable_preparations.sql
+docker exec homechef-postgres psql -v ON_ERROR_STOP=1 -U homechef -d homechef -f /tmp/23_sellable_preparations.sql
+```
+
+(`homechef-postgres` es el nombre del contenedor definido en
+`deploy\docker-compose.yml`; `-U homechef -d homechef` son el usuario y la base
+por defecto. Si tu archivo de entorno define otros en `POSTGRES_USER` y
+`POSTGRES_DB`, usa esos.)
+
+Verifica:
+
+```powershell
+docker exec homechef-postgres psql -U homechef -d homechef -c "SELECT name, total_cost_usd, selling_price_usd FROM sale_item_cost_usd ORDER BY name;"
+```
+
 ## Qué hacer si la tabla ya existe
 
 Si en algún arranque el contenedor sí ejecutó el archivo (porque el volumen

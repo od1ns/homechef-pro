@@ -74,6 +74,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final reorder = TextEditingController(text: '0');
     final minimum = TextEditingController(text: '0');
     String useUnit = 'g';
+    String kind = 'food';
     String? error;
     final created = await showDialog<String>(
       context: context,
@@ -89,6 +90,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 TextField(
                     controller: name,
                     decoration: const InputDecoration(labelText: 'Nombre')),
+                const SizedBox(height: 12),
+                Row(children: [
+                  const Text('Tipo:'),
+                  const SizedBox(width: 12),
+                  DropdownButton<String>(
+                    value: kind,
+                    items: const [
+                      DropdownMenuItem(value: 'food', child: Text('Comida')),
+                      DropdownMenuItem(
+                          value: 'packaging',
+                          child: Text('Empaque (envase, bolsa, etiqueta)')),
+                    ],
+                    onChanged: (v) => setState(() {
+                      kind = v ?? 'food';
+                      // El empaque casi siempre se cuenta por unidades.
+                      if (kind == 'packaging') useUnit = 'unit';
+                    }),
+                  ),
+                ]),
                 const SizedBox(height: 12),
                 Row(children: [
                   const Text('Unidad de uso:'),
@@ -134,6 +154,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   final id = await widget.api.adminCreateIngredient(
                     name: name.text.trim(),
                     useUnit: useUnit,
+                    kind: kind,
                     reorderPointUseUnit:
                         double.tryParse(reorder.text.trim()) ?? 0,
                     minimumStockUseUnit:
@@ -322,6 +343,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       ing.name,
                                       style: const TextStyle(fontWeight: FontWeight.w500),
                                     ),
+                                    if (ing.isPackaging) ...[
+                                      const SizedBox(width: 8),
+                                      Tooltip(
+                                        message: 'Empaque',
+                                        child: Icon(Icons.inventory_2_outlined,
+                                            size: 16, color: palette.inkSoft),
+                                      ),
+                                    ],
                                   ])),
                                   DataCell(Text(
                                     '${_fmt(ing.currentStockUseUnit)} ${ing.useUnit}',

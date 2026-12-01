@@ -26,16 +26,18 @@ public static class ClientMenuEndpoints
                 ? null
                 : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             return Results.Ok(await mediator.Send(new ListRecipesQuery(
-                IncludeSubRecipes: false,
+                // Incluye las preparaciones puestas a la venta (salsa por kilo, etc.).
+                IncludeSubRecipes: true,
                 OnlyActive: true,
                 OnlyOnMenu: true,
-                Tags: tagFilter), ct));
+                Tags: tagFilter,
+                OnlySellable: true), ct));
         });
 
         group.MapGet("{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
         {
             var recipe = await mediator.Send(new GetRecipeQuery(id), ct);
-            if (recipe.IsSubRecipe || !recipe.IsActive)
+            if (!recipe.IsSellable || !recipe.IsActive)
                 return Results.NotFound();
             return Results.Ok(recipe);
         });

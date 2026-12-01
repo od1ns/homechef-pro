@@ -78,4 +78,10 @@
 \echo '>>> 21_tags.sql';
 \ir 21_tags.sql
 
+\echo '>>> 22_device_tokens.sql';
+\ir 22_device_tokens.sql
+
+\echo '>>> 23_sellable_preparations.sql';
+\ir 23_sellable_preparations.sql
+
 \echo 'Schema ready.';

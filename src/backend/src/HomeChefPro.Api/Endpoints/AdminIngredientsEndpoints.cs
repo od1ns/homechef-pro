@@ -1,4 +1,5 @@
 using HomeChefPro.Application.Catalog.Ingredients.Commands.AddPresentation;
+using HomeChefPro.Application.Catalog.Ingredients.Commands.ChangeIngredientKind;
 using HomeChefPro.Application.Catalog.Ingredients.Commands.CreateIngredient;
 using HomeChefPro.Application.Catalog.Ingredients.Commands.DeactivateIngredient;
 using HomeChefPro.Application.Catalog.Ingredients.Commands.UpdateReorderThresholds;
@@ -74,6 +75,17 @@ public static class AdminIngredientsEndpoints
             return Results.NoContent();
         });
 
+        // Marcar un insumo como comida ('food') o empaque ('packaging').
+        group.MapPatch("{id:guid}/kind", async (
+            Guid id,
+            [FromBody] ChangeKindRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            await mediator.Send(new ChangeIngredientKindCommand(id, body.Kind), ct);
+            return Results.NoContent();
+        });
+
         group.MapPost("{id:guid}/deactivate", async (
             Guid id, IMediator mediator, CancellationToken ct) =>
         {
@@ -83,6 +95,8 @@ public static class AdminIngredientsEndpoints
 
         return app;
     }
+
+    public sealed record ChangeKindRequest(string Kind);
 
     public sealed record AddPresentationRequest(
         string Name,

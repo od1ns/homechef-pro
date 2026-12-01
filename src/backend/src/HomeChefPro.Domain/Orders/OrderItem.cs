@@ -20,6 +20,13 @@ public sealed class OrderItem : Entity<Guid>
     /// unit_price_usd = recipe.selling_price + sum(modifier.qty * modifier.price_delta).
     /// </summary>
     public decimal UnitPriceUsd { get; private set; }
+
+    /// <summary>
+    /// Costo de una unidad vendida (comida + empaque) congelado al crear el
+    /// pedido, para que la ganancia histórica no cambie cuando cambian los
+    /// precios de compra. <c>null</c> si no se pudo calcular.
+    /// </summary>
+    public decimal? UnitCostUsd { get; private set; }
     public int Quantity { get; private set; }
     public decimal LineTotalUsd { get; private set; }
     public string? ItemNotes { get; private set; }
@@ -41,8 +48,10 @@ public sealed class OrderItem : Entity<Guid>
         decimal unitPriceUsd,
         int quantity,
         decimal lineTotalUsd,
-        string? itemNotes)
+        string? itemNotes,
+        decimal? unitCostUsd)
     {
+        UnitCostUsd = unitCostUsd;
         Id = id;
         OrderId = orderId;
         DishId = dishId;
@@ -61,8 +70,10 @@ public sealed class OrderItem : Entity<Guid>
         decimal unitPriceUsd,
         int quantity,
         string? itemNotes,
-        Guid? id)
+        Guid? id,
+        decimal? unitCostUsd = null)
     {
+        if (unitCostUsd is < 0) throw new DomainException("Unit cost cannot be negative.");
         if (orderId == Guid.Empty) throw new DomainException("OrderId is required.");
         if (dishId == Guid.Empty) throw new DomainException("DishId is required.");
         if (string.IsNullOrWhiteSpace(dishNameSnapshot))
@@ -81,7 +92,8 @@ public sealed class OrderItem : Entity<Guid>
             unitPriceUsd,
             quantity,
             lineTotal,
-            string.IsNullOrWhiteSpace(itemNotes) ? null : itemNotes.Trim());
+            string.IsNullOrWhiteSpace(itemNotes) ? null : itemNotes.Trim(),
+            unitCostUsd is { } c ? decimal.Round(c, 4, MidpointRounding.AwayFromZero) : null);
     }
 
     /// <summary>

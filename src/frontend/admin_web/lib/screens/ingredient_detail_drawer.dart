@@ -110,6 +110,17 @@ class _IngredientDetailDrawerState extends State<IngredientDetailDrawer> {
     }
   }
 
+  /// Cambia el tipo del insumo: comida o empaque.
+  Future<void> _changeKind(String kind) async {
+    try {
+      await widget.api.adminChangeIngredientKind(widget.ingredientId, kind);
+      await widget.onChanged();
+      await _load();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    }
+  }
+
   Future<void> _addPresentation() async {
     final name = TextEditingController();
     final qty = TextEditingController();
@@ -423,6 +434,29 @@ class _IngredientDetailDrawerState extends State<IngredientDetailDrawer> {
           if (d.description != null)
             Text(d.description!,
                 style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Text('Tipo:'),
+            const SizedBox(width: 12),
+            DropdownButton<String>(
+              value: d.kind,
+              items: const [
+                DropdownMenuItem(value: 'food', child: Text('Comida')),
+                DropdownMenuItem(
+                    value: 'packaging',
+                    child: Text('Empaque (envase, bolsa, etiqueta)')),
+              ],
+              onChanged: (v) {
+                if (v != null && v != d.kind) _changeKind(v);
+              },
+            ),
+          ]),
+          if (d.isPackaging)
+            Text(
+              'El empaque se suma al costo por cada unidad vendida, no al de la '
+              'tanda de cocina.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const Divider(height: 32),
           Wrap(
             spacing: 24,

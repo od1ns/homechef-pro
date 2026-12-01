@@ -20,7 +20,10 @@ public sealed record RecipeDto(
     DateTimeOffset? SpecialTo,
     IReadOnlyList<RecipeComponentDto> Components,
     IReadOnlyList<RecipeModifierDto> Modifiers,   // Etapa 2
-    IReadOnlyList<string> Tags);                   // Etapa 3
+    IReadOnlyList<string> Tags,                    // Etapa 3
+    decimal? SalePortionQuantity = null,           // solo preparaciones vendibles
+    string? SalePortionLabel = null,               // "1 kg", "500 ml", "1 porción"
+    bool IsSellable = false);
 
 public sealed record RecipeComponentDto(
     Guid Id,
@@ -28,7 +31,9 @@ public sealed record RecipeComponentDto(
     Guid? SubRecipeId,
     decimal Quantity,
     string? Notes,
-    int DisplayOrder);
+    int DisplayOrder,
+    decimal WastePct = 0m,
+    decimal GrossQuantity = 0m);
 
 /// <summary>Etapa 2: opcion de personalizacion del chef para un plato.</summary>
 public sealed record RecipeModifierDto(
@@ -52,4 +57,9 @@ public sealed record RecipeSummaryDto(
     bool IsActive,
     bool IsOutOfStock,
     string MenuType,
-    IReadOnlyList<string> Tags);  // Etapa 3
+    IReadOnlyList<string> Tags,   // Etapa 3
+    decimal? YieldQuantity = null,
+    string? YieldUnit = null,
+    decimal? SalePortionQuantity = null,
+    string? SalePortionLabel = null,
+    bool IsSellable = false);

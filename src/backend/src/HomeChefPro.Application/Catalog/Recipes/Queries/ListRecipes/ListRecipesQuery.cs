@@ -14,7 +14,8 @@ public sealed record ListRecipesQuery(
     bool OnlyOnMenu = false,
     string? MenuType = null,
     string? Search = null,
-    string[]? Tags = null) : IRequest<IReadOnlyList<RecipeSummaryDto>>;  // Etapa 3: filtro por tags
+    string[]? Tags = null,   // Etapa 3: filtro por tags
+    bool OnlySellable = false) : IRequest<IReadOnlyList<RecipeSummaryDto>>;
 
 public sealed class ListRecipesHandler(IHomeChefProDbContext db, TimeProvider clock)
     : IRequestHandler<ListRecipesQuery, IReadOnlyList<RecipeSummaryDto>>
@@ -25,6 +26,10 @@ public sealed class ListRecipesHandler(IHomeChefProDbContext db, TimeProvider cl
         var query = db.Recipes.AsNoTracking().AsQueryable();
 
         if (!request.IncludeSubRecipes) query = query.Where(r => !r.IsSubRecipe);
+        // Vendible = plato, o preparación con precio y porción de venta.
+        if (request.OnlySellable)
+            query = query.Where(r => r.SellingPriceUsd != null
+                                  && (!r.IsSubRecipe || r.SalePortionQuantity != null));
         if (request.OnlyActive) query = query.Where(r => r.IsActive);
 
         if (!string.IsNullOrWhiteSpace(request.MenuType))

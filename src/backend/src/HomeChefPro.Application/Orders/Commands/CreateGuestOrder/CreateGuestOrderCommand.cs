@@ -2,6 +2,7 @@ using FluentValidation;
 using HomeChefPro.Application.Abstractions;
 using HomeChefPro.Application.Common.Exceptions;
 using HomeChefPro.Domain.Catalog.Recipes;
+using HomeChefPro.Domain.Catalog.Recipes.Services;
 using HomeChefPro.Domain.Common;
 using HomeChefPro.Domain.Orders;
 using MediatR;
@@ -86,8 +87,13 @@ public sealed class CreateGuestOrderHandler(
         // Etapa 2: cargar recetas con sus modificadores activos para validar + snapshot
         var dishes = await db.Recipes
             .Include(r => r.Modifiers)
-            .Where(r => dishIds.Contains(r.Id) && !r.IsSubRecipe)
+            .Where(r => dishIds.Contains(r.Id))
             .ToListAsync(ct).ConfigureAwait(false);
+
+        // Se pueden pedir platos y preparaciones puestas a la venta
+        // (por ejemplo "Salsa de tomate (1 kg)"). Una preparación sin precio
+        // no existe para el cliente.
+        dishes = dishes.Where(d => d.IsSellable).ToList();
 
         if (dishes.Count != dishIds.Length)
         {
@@ -125,9 +131,25 @@ public sealed class CreateGuestOrderHandler(
             rateVesPerUsd: rate?.RateVesPerUsd,
             clock: clock);
 
+        // Costo por unidad vendida (comida + empaque) para congelarlo en el pedido.
+        var costCalculator = new RecipeCostCalculator(
+            await db.Ingredients.AsNoTracking().ToListAsync(ct).ConfigureAwait(false),
+            await db.Recipes.AsNoTracking().Include(r => r.Components).ToListAsync(ct).ConfigureAwait(false));
+
         foreach (var line in request.Items)
         {
             var dish = dishes.First(d => d.Id == line.DishId);
+
+            decimal? unitCost;
+            try
+            {
+                unitCost = costCalculator.SaleUnitCostUsd(dish.Id);
+            }
+            catch (DomainException)
+            {
+                // Una receta mal armada no debe impedir vender: queda sin costo congelado.
+                unitCost = null;
+            }
 
             // Etapa 2: calcular delta de modificadores para incluir en unit_price
             var modifierDelta = 0m;
@@ -149,11 +171,12 @@ public sealed class CreateGuestOrderHandler(
             var unitPrice = (dish.SellingPriceUsd ?? 0m) + modifierDelta;
             var orderItem = order.AddItem(
                 dishId: dish.Id,
-                dishNameSnapshot: dish.Name,
+                dishNameSnapshot: dish.SaleDisplayName.Length <= 200 ? dish.SaleDisplayName : dish.Name,
                 unitPriceUsd: unitPrice,
                 quantity: line.Quantity,
                 itemNotes: line.ItemNotes,
-                clock: clock);
+                clock: clock,
+                unitCostUsd: unitCost);
 
             // Etapa 2: adjuntar snapshots de modificadores al item
             if (line.Modifiers is { Count: > 0 })

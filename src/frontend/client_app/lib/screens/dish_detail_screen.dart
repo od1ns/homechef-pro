@@ -431,6 +431,18 @@ class _DetailHeader extends StatelessWidget {
               ),
             ),
           Text(summary.name, style: theme.textTheme.displaySmall),
+          // Preparación vendida por cantidad: el precio es por esta presentación.
+          if (summary.salePortionLabel != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Presentación: ${summary.salePortionLabel}',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 13,
+                color: palette.inkSoft,
+              ),
+            ),
+          ],
           if (description != null && description!.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text(

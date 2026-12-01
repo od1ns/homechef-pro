@@ -13,7 +13,8 @@ public sealed record AddIngredientComponentCommand(
     Guid IngredientId,
     decimal Quantity,
     string? Notes = null,
-    int DisplayOrder = 0) : IRequest<Guid>;
+    int DisplayOrder = 0,
+    decimal WastePct = 0m) : IRequest<Guid>;
 
 public sealed class AddIngredientComponentValidator : AbstractValidator<AddIngredientComponentCommand>
 {
@@ -22,6 +23,7 @@ public sealed class AddIngredientComponentValidator : AbstractValidator<AddIngre
         RuleFor(x => x.RecipeId).NotEmpty();
         RuleFor(x => x.IngredientId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.WastePct).GreaterThanOrEqualTo(0).LessThan(100);
         RuleFor(x => x.Notes).MaximumLength(200);
     }
 }
@@ -33,19 +35,24 @@ public sealed class AddIngredientComponentHandler(
 {
     public async Task<Guid> Handle(AddIngredientComponentCommand request, CancellationToken ct)
     {
-        var recipeExists = await db.Recipes
+        var recipe = await db.Recipes
             .AsNoTracking()
-            .AnyAsync(r => r.Id == request.RecipeId, ct)
-            .ConfigureAwait(false);
-        if (!recipeExists)
-            throw new NotFoundException(nameof(Recipe), request.RecipeId);
+            .FirstOrDefaultAsync(r => r.Id == request.RecipeId, ct)
+            .ConfigureAwait(false)
+            ?? throw new NotFoundException(nameof(Recipe), request.RecipeId);
 
-        var ingredientExists = await db.Ingredients
+        var ingredient = await db.Ingredients
             .AsNoTracking()
-            .AnyAsync(i => i.Id == request.IngredientId, ct)
-            .ConfigureAwait(false);
-        if (!ingredientExists)
-            throw new NotFoundException(nameof(Ingredient), request.IngredientId);
+            .FirstOrDefaultAsync(i => i.Id == request.IngredientId, ct)
+            .ConfigureAwait(false)
+            ?? throw new NotFoundException(nameof(Ingredient), request.IngredientId);
+
+        // El empaque de una preparación se cuenta por unidad de venta, así que
+        // solo tiene sentido si la preparación está a la venta.
+        if (ingredient.IsPackaging && recipe.IsSubRecipe && !recipe.IsSellable)
+            throw new HomeChefPro.Domain.Common.DomainException(
+                $"'{recipe.Name}' no está a la venta. Define primero su precio y su porción de venta " +
+                "para poder agregarle empaque.");
 
         var dup = await db.RecipeComponents
             .AsNoTracking()
@@ -63,7 +70,8 @@ public sealed class AddIngredientComponentHandler(
             notes: request.Notes,
             displayOrder: request.DisplayOrder,
             clock: clock,
-            id: null);
+            id: null,
+            wastePct: request.WastePct);
 
         db.RecipeComponents.Add(component);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

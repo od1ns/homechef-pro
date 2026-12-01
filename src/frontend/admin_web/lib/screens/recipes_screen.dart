@@ -72,7 +72,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
-          title: Text(isSubRecipe ? 'Nueva sub-receta' : 'Nuevo plato'),
+          title: Text(isSubRecipe ? 'Nueva preparación (sub-receta)' : 'Nuevo plato'),
           content: SizedBox(
             width: 420,
             child: Column(
@@ -84,11 +84,21 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     decoration: const InputDecoration(labelText: 'Nombre')),
                 const SizedBox(height: 12),
                 if (isSubRecipe) ...[
+                  Text(
+                    'Una preparación es algo que cocinas por tandas (salsa, carne '
+                    'guisada, masa) y luego usas dentro de varios platos. También '
+                    'la puedes vender sola: eso se activa después, en su pantalla.',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
                       child: TextField(
                         controller: yieldCtrl,
-                        decoration: const InputDecoration(labelText: 'Rendimiento'),
+                        decoration: const InputDecoration(
+                          labelText: 'Rendimiento de una tanda',
+                          helperText: 'Cuánto queda listo. Se puede corregir luego.',
+                        ),
                         keyboardType:
                             const TextInputType.numberWithOptions(decimal: true),
                       ),
@@ -213,7 +223,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 OutlinedButton.icon(
                     onPressed: _newSub,
                     icon: const Icon(Icons.add),
-                    label: const Text('Nueva sub-receta')),
+                    label: const Text('Nueva preparación')),
               ]),
             ],
           ),
@@ -223,7 +233,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(value: 'dishes', label: Text('Platos')),
-                  ButtonSegment(value: 'subs', label: Text('Sub-recetas')),
+                  ButtonSegment(value: 'subs', label: Text('Preparaciones')),
                 ],
                 selected: {_filter},
                 onSelectionChanged: (v) =>
@@ -257,8 +267,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           subtitle: Text(
                             [
                               if (r.category != null) r.category!,
-                              if (!r.isSubRecipe && r.sellingPriceUsd != null)
-                                '\$${r.sellingPriceUsd!.toStringAsFixed(2)}',
+                              if (r.isSellable && r.sellingPriceUsd != null)
+                                r.isSubRecipe
+                                    ? 'se vende a \$${r.sellingPriceUsd!.toStringAsFixed(2)} por ${r.salePortionLabel ?? 'porción'}'
+                                    : '\$${r.sellingPriceUsd!.toStringAsFixed(2)}',
+                              if (r.isSubRecipe && !r.isSellable)
+                                'solo como componente',
                               '${r.prepTimeMinutes} min',
                               if (!r.isActive) 'inactivo',
                               if (r.isOutOfStock) 'agotado',

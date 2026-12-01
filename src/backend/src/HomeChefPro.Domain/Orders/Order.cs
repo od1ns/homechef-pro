@@ -184,10 +184,11 @@ public sealed class Order : AggregateRoot<Guid>
         int quantity,
         string? itemNotes = null,
         TimeProvider? clock = null,
-        Guid? id = null)
+        Guid? id = null,
+        decimal? unitCostUsd = null)
     {
         EnsureMutable("add items");
-        var item = OrderItem.Create(Id, dishId, dishNameSnapshot, unitPriceUsd, quantity, itemNotes, id);
+        var item = OrderItem.Create(Id, dishId, dishNameSnapshot, unitPriceUsd, quantity, itemNotes, id, unitCostUsd);
         _items.Add(item);
         RecomputeTotals();
         Touch(clock);

@@ -14,7 +14,24 @@ public sealed class RecipeComponent : Entity<Guid>
     public Guid ParentRecipeId { get; private set; }
     public Guid? IngredientId { get; private set; }
     public Guid? SubRecipeId { get; private set; }
+    /// <summary>
+    /// Cantidad NETA: lo que realmente entra a la preparación, en la unidad de uso
+    /// del insumo o en la unidad de rendimiento de la sub-receta.
+    /// </summary>
     public decimal Quantity { get; private set; }
+
+    /// <summary>
+    /// Porcentaje que se pierde al limpiar, pelar o cocinar este componente
+    /// (0 = sin merma). Debe ser menor que 100.
+    /// </summary>
+    public decimal WastePct { get; private set; }
+
+    /// <summary>
+    /// Cantidad BRUTA que hay que sacar del inventario para obtener
+    /// <see cref="Quantity"/>: neta / (1 - merma/100). Es la que se costea.
+    /// </summary>
+    public decimal GrossQuantity => ToGross(Quantity, WastePct);
+
     public string? Notes { get; private set; }
     public int DisplayOrder { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -30,10 +47,12 @@ public sealed class RecipeComponent : Entity<Guid>
         Guid? ingredientId,
         Guid? subRecipeId,
         decimal quantity,
+        decimal wastePct,
         string? notes,
         int displayOrder,
         DateTimeOffset now)
     {
+        WastePct = wastePct;
         Id = id;
         ParentRecipeId = parentRecipeId;
         IngredientId = ingredientId;
@@ -51,9 +70,11 @@ public sealed class RecipeComponent : Entity<Guid>
         string? notes,
         int displayOrder,
         TimeProvider? clock,
-        Guid? id)
+        Guid? id,
+        decimal wastePct = 0m)
     {
         ValidateQuantity(quantity);
+        ValidateWaste(wastePct);
         ValidateNotes(notes);
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         return new RecipeComponent(
@@ -62,6 +83,7 @@ public sealed class RecipeComponent : Entity<Guid>
             ingredientId: ingredientId,
             subRecipeId: null,
             quantity: quantity,
+            wastePct: wastePct,
             notes: string.IsNullOrWhiteSpace(notes) ? null : notes!.Trim(),
             displayOrder: displayOrder,
             now: now);
@@ -74,9 +96,11 @@ public sealed class RecipeComponent : Entity<Guid>
         string? notes,
         int displayOrder,
         TimeProvider? clock,
-        Guid? id)
+        Guid? id,
+        decimal wastePct = 0m)
     {
         ValidateQuantity(quantity);
+        ValidateWaste(wastePct);
         ValidateNotes(notes);
         if (parentRecipeId == subRecipeId)
             throw new DomainException("A recipe component cannot reference its own recipe.");
@@ -87,6 +111,7 @@ public sealed class RecipeComponent : Entity<Guid>
             ingredientId: null,
             subRecipeId: subRecipeId,
             quantity: quantity,
+            wastePct: wastePct,
             notes: string.IsNullOrWhiteSpace(notes) ? null : notes!.Trim(),
             displayOrder: displayOrder,
             now: now);
@@ -96,6 +121,12 @@ public sealed class RecipeComponent : Entity<Guid>
     {
         ValidateQuantity(quantity);
         Quantity = quantity;
+    }
+
+    public void UpdateWaste(decimal wastePct)
+    {
+        ValidateWaste(wastePct);
+        WastePct = wastePct;
     }
 
     public void UpdateNotes(string? notes)
@@ -110,6 +141,15 @@ public sealed class RecipeComponent : Entity<Guid>
     {
         if (quantity <= 0)
             throw new DomainException("Component quantity must be positive.");
+    }
+
+    public static decimal ToGross(decimal netQuantity, decimal wastePct) =>
+        wastePct <= 0m ? netQuantity : netQuantity / (1m - wastePct / 100m);
+
+    private static void ValidateWaste(decimal wastePct)
+    {
+        if (wastePct < 0m || wastePct >= 100m)
+            throw new DomainException("Component waste percentage must be between 0 and 99.99.");
     }
 
     private static void ValidateNotes(string? notes)

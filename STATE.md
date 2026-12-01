@@ -11,7 +11,7 @@ Punto de entrada para retomar el proyecto sin re-leer historial de chat.
 
 | Capa | Estado |
 |---|---|
-| **Backend .NET 10** | Listo. 69/69 integration tests verde. |
+| **Backend .NET 10** | Listo. 98/98 integration tests + 39/39 de dominio en verde (2026-12-01). |
 | **Frontend admin_web (Flutter)** | Funcional + 2FA TOTP + UI de invitaciones. |
 | **Frontend client_app (Flutter)** | Funcional + campo invitacion + AAB Android subido a Play Store. |
 | **Frontend kitchen_tablet (Flutter)** | Funcional. |
@@ -21,6 +21,28 @@ Punto de entrada para retomar el proyecto sin re-leer historial de chat.
 | **API publica HTTPS** | ✅ Cloudflare quick tunnel (URL temporal). Pendiente named tunnel con dominio. |
 | **Play Store** | ✅ Internal Testing activo. App `app.homecheff.client` instalable desde Play Store oficial. |
 | **Validacion E2E celular real** | ✅ Cliente registro con codigo + entra a la app desde Android via Play Store + tunnel. |
+
+---
+
+## 1b. Costeo de recetas (2026-12-01)
+
+Preparaciones (sub-recetas) vendibles por cantidad, merma por componente,
+empaque como insumo, costo congelado por línea de pedido, calculadora
+"¿Cuánto necesito?" y edición/eliminación de componentes. Explicación completa
+en `docs/COSTEO.md`.
+
+- Esquema: `src/database/schema/23_sellable_preparations.sql` (idempotente).
+  **Las bases de datos existentes deben aplicarlo antes de arrancar la API
+  nueva** — instrucciones en `deploy/MIGRATIONS.md`.
+- Pruebas: 39 de dominio + 98 de integración en verde (incluye la comparación
+  entre la calculadora en C# y las vistas SQL). De paso quedaron en verde las
+  2 pruebas de `OrderFlowTests` que fallaban porque el host de pruebas no
+  registraba `INotificationService`.
+- Pendiente de este frente: recompilar y publicar `admin_web` y `client_app`
+  (la app publicada en Play Store sigue funcionando, pero no muestra las
+  preparaciones a la venta hasta actualizarse).
+- Fuera de alcance: mano de obra y gastos fijos en el costo; descuento
+  automático de inventario al vender; costo de modificadores.
 
 ---
 

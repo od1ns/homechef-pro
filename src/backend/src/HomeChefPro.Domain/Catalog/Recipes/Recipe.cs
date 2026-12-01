@@ -33,6 +33,29 @@ public sealed class Recipe : AggregateRoot<Guid>
     public decimal? SuggestedPriceUsd { get; private set; }
     public decimal? SellingPriceUsd { get; private set; }
 
+    /// <summary>
+    /// Solo preparaciones (sub-recetas) vendibles: cuánto se entrega por
+    /// <see cref="SellingPriceUsd"/>, en <see cref="YieldUnit"/>. Ejemplo: 1000 con
+    /// unidad gramos significa que se vende por kilo.
+    /// </summary>
+    public decimal? SalePortionQuantity { get; private set; }
+
+    /// <summary>
+    /// Se puede pedir desde el menú: todo plato, y toda preparación que tenga
+    /// precio y porción de venta.
+    /// </summary>
+    public bool IsSellable =>
+        SellingPriceUsd is > 0 && (!IsSubRecipe || SalePortionQuantity is > 0);
+
+    /// <summary>
+    /// Nombre con el que se vende. Para una preparación agrega la porción:
+    /// "Salsa de tomate (1 kg)".
+    /// </summary>
+    public string SaleDisplayName =>
+        IsSubRecipe && SalePortionQuantity is { } q && YieldUnit is { } u
+            ? $"{Name} ({FormatPortion(q, u)})"
+            : Name;
+
     public int PrepTimeMinutes { get; private set; }
     public string? ImageUrl { get; private set; }
 
@@ -162,7 +185,8 @@ public sealed class Recipe : AggregateRoot<Guid>
         string? notes = null,
         int displayOrder = 0,
         TimeProvider? clock = null,
-        Guid? id = null)
+        Guid? id = null,
+        decimal wastePct = 0m)
     {
         if (_components.Any(c => c.IngredientId == ingredientId))
             throw new DomainException(
@@ -175,7 +199,8 @@ public sealed class Recipe : AggregateRoot<Guid>
             notes: notes,
             displayOrder: displayOrder,
             clock: clock,
-            id: id);
+            id: id,
+            wastePct: wastePct);
         _components.Add(component);
         // No Touch: trigger SQL maneja updated_at.
         return component;
@@ -187,7 +212,8 @@ public sealed class Recipe : AggregateRoot<Guid>
         string? notes = null,
         int displayOrder = 0,
         TimeProvider? clock = null,
-        Guid? id = null)
+        Guid? id = null,
+        decimal wastePct = 0m)
     {
         if (subRecipeId == Id)
             throw new DomainException("A recipe cannot contain itself.");
@@ -202,7 +228,8 @@ public sealed class Recipe : AggregateRoot<Guid>
             notes: notes,
             displayOrder: displayOrder,
             clock: clock,
-            id: id);
+            id: id,
+            wastePct: wastePct);
         _components.Add(component);
         // No Touch: trigger SQL maneja updated_at.
         return component;
@@ -218,11 +245,45 @@ public sealed class Recipe : AggregateRoot<Guid>
 
     public void UpdateSellingPrice(decimal sellingPriceUsd, TimeProvider? clock = null)
     {
-        if (IsSubRecipe)
-            throw new DomainException("Sub-recipes do not have a selling price.");
+        if (IsSubRecipe && SalePortionQuantity is null)
+            throw new DomainException(
+                "This preparation is not for sale yet: set its sale portion and price together.");
         if (sellingPriceUsd <= 0)
             throw new DomainException("Selling price must be positive.");
         SellingPriceUsd = sellingPriceUsd;
+        Touch(clock);
+    }
+
+    /// <summary>
+    /// Pone a la venta una preparación: por <paramref name="sellingPriceUsd"/> se
+    /// entrega <paramref name="salePortionQuantity"/> en la unidad de rendimiento.
+    /// </summary>
+    public void SetSaleTerms(decimal sellingPriceUsd, decimal salePortionQuantity, TimeProvider? clock = null)
+    {
+        if (!IsSubRecipe)
+            throw new DomainException("Dishes are sold per plate: use the selling price only.");
+        if (sellingPriceUsd <= 0)
+            throw new DomainException("Selling price must be positive.");
+        if (salePortionQuantity <= 0)
+            throw new DomainException("Sale portion must be positive.");
+        SellingPriceUsd = sellingPriceUsd;
+        SalePortionQuantity = salePortionQuantity;
+        Touch(clock);
+    }
+
+    /// <summary>Deja de vender la preparación; sigue sirviendo como componente.</summary>
+    public void ClearSaleTerms(TimeProvider? clock = null)
+    {
+        if (!IsSubRecipe)
+            throw new DomainException("A dish must always have a selling price.");
+        SellingPriceUsd = null;
+        SalePortionQuantity = null;
+        if (MenuType == MenuType.DailySpecial)
+        {
+            MenuType = MenuType.Fixed;
+            SpecialFrom = null;
+            SpecialTo = null;
+        }
         Touch(clock);
     }
 
@@ -279,8 +340,8 @@ public sealed class Recipe : AggregateRoot<Guid>
 
     public void PromoteToDailySpecial(DateTimeOffset from, DateTimeOffset to, TimeProvider? clock = null)
     {
-        if (IsSubRecipe)
-            throw new DomainException("Sub-recipes cannot be promoted to daily special.");
+        if (!IsSellable)
+            throw new DomainException("Only sellable recipes can be promoted to daily special.");
         if (from >= to)
             throw new DomainException("Daily special window: 'from' must be before 'to'.");
         MenuType = MenuType.DailySpecial;
@@ -387,9 +448,25 @@ public sealed class Recipe : AggregateRoot<Guid>
 
     public bool IsOnMenuAt(DateTimeOffset at) =>
         IsActive
+        && IsSellable
         && !IsOutOfStock
         && (MenuType == MenuType.Fixed
             || (SpecialFrom is { } f && SpecialTo is { } t && at >= f && at < t));
+
+    /// <summary>"1000 g" se muestra como "1 kg"; "1500 ml" como "1.5 L".</summary>
+    public static string FormatPortion(decimal quantity, YieldUnit unit)
+    {
+        static string N(decimal v) =>
+            decimal.Round(v, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        return unit switch
+        {
+            Recipes.YieldUnit.Gram => quantity >= 1000m ? $"{N(quantity / 1000m)} kg" : $"{N(quantity)} g",
+            Recipes.YieldUnit.Milliliter => quantity >= 1000m ? $"{N(quantity / 1000m)} L" : $"{N(quantity)} ml",
+            Recipes.YieldUnit.Portion => quantity == 1m ? "1 porción" : $"{N(quantity)} porciones",
+            _ => quantity == 1m ? "1 unidad" : $"{N(quantity)} unidades",
+        };
+    }
 
     private static void ValidateName(string name)
     {

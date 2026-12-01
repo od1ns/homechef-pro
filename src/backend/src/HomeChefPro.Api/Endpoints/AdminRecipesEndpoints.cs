@@ -9,7 +9,12 @@ using HomeChefPro.Application.Catalog.Recipes.Commands.UpdateRecipeTags;
 using HomeChefPro.Application.Catalog.Recipes.Commands.ToggleOutOfStock;
 using HomeChefPro.Application.Catalog.Recipes.Commands.UpdateSellingPrice;
 using HomeChefPro.Application.Catalog.Recipes.Commands.UpdateRecipeImage;
+using HomeChefPro.Application.Catalog.Recipes.Commands.RemoveComponent;
+using HomeChefPro.Application.Catalog.Recipes.Commands.SetSaleTerms;
+using HomeChefPro.Application.Catalog.Recipes.Commands.UpdateComponent;
+using HomeChefPro.Application.Catalog.Recipes.Commands.UpdateYield;
 using HomeChefPro.Application.Catalog.Recipes.Queries.GetRecipe;
+using HomeChefPro.Application.Catalog.Recipes.Queries.GetRecipeRequirements;
 using HomeChefPro.Application.Uploads.Abstractions;
 using HomeChefPro.Infrastructure.Uploads;
 using Microsoft.Extensions.Options;
@@ -36,13 +41,14 @@ public static class AdminRecipesEndpoints
             [FromQuery] bool onlyOnMenu = false,
             [FromQuery] string? menuType = null,
             [FromQuery] string? search = null,
-            [FromQuery] string? tags = null) =>         // Etapa 3: "vegano,picante"
+            [FromQuery] string? tags = null,            // Etapa 3: "vegano,picante"
+            [FromQuery] bool onlySellable = false) =>
         {
             var tagFilter = string.IsNullOrWhiteSpace(tags)
                 ? null
                 : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var list = await mediator.Send(new ListRecipesQuery(
-                includeSubRecipes, onlyActive, onlyOnMenu, menuType, search, tagFilter), ct);
+                includeSubRecipes, onlyActive, onlyOnMenu, menuType, search, tagFilter, onlySellable), ct);
             return Results.Ok(list);
         });
 
@@ -51,6 +57,16 @@ public static class AdminRecipesEndpoints
 
         group.MapGet("{id:guid}/cost", async (Guid id, IMediator mediator, CancellationToken ct) =>
             Results.Ok(await mediator.Send(new GetRecipeCostQuery(id), ct)));
+
+        // "¿Cuánto necesito para obtener X?": insumos crudos para producir
+        // `quantity` (en la unidad de rendimiento de la preparación, o número
+        // de platos si es un plato).
+        group.MapGet("{id:guid}/requirements", async (
+            Guid id,
+            IMediator mediator,
+            CancellationToken ct,
+            [FromQuery] decimal quantity) =>
+            Results.Ok(await mediator.Send(new GetRecipeRequirementsQuery(id, quantity), ct)));
 
         group.MapPost("dishes", async (
             [FromBody] CreateDishCommand cmd, IMediator mediator, CancellationToken ct) =>
@@ -77,7 +93,8 @@ public static class AdminRecipesEndpoints
                 IngredientId: body.IngredientId,
                 Quantity: body.Quantity,
                 Notes: body.Notes,
-                DisplayOrder: body.DisplayOrder), ct);
+                DisplayOrder: body.DisplayOrder,
+                WastePct: body.WastePct), ct);
             return EndpointResults.CreatedId(
                 $"/api/admin/recipes/{id}/components/{componentId}", componentId);
         });
@@ -93,9 +110,57 @@ public static class AdminRecipesEndpoints
                 SubRecipeId: body.SubRecipeId,
                 Quantity: body.Quantity,
                 Notes: body.Notes,
-                DisplayOrder: body.DisplayOrder), ct);
+                DisplayOrder: body.DisplayOrder,
+                WastePct: body.WastePct), ct);
             return EndpointResults.CreatedId(
                 $"/api/admin/recipes/{id}/components/{componentId}", componentId);
+        });
+
+        // Editar cantidad neta, merma y notas de un componente.
+        group.MapPut("{id:guid}/components/{componentId:guid}", async (
+            Guid id,
+            Guid componentId,
+            [FromBody] UpdateComponentRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            await mediator.Send(new UpdateComponentCommand(
+                id, componentId, body.Quantity, body.WastePct, body.Notes), ct);
+            return Results.NoContent();
+        });
+
+        group.MapDelete("{id:guid}/components/{componentId:guid}", async (
+            Guid id,
+            Guid componentId,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            await mediator.Send(new RemoveComponentCommand(id, componentId), ct);
+            return Results.NoContent();
+        });
+
+        // Rendimiento real de una preparación (cuánto queda listo por tanda).
+        group.MapPatch("{id:guid}/yield", async (
+            Guid id,
+            [FromBody] UpdateYieldRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            await mediator.Send(new UpdateYieldCommand(id, body.YieldQuantity), ct);
+            return Results.NoContent();
+        });
+
+        // Venta directa de una preparación: precio + porción de venta. Enviar
+        // ambos en null la retira de la venta.
+        group.MapPut("{id:guid}/sale-terms", async (
+            Guid id,
+            [FromBody] SetSaleTermsRequest body,
+            IMediator mediator,
+            CancellationToken ct) =>
+        {
+            await mediator.Send(new SetSaleTermsCommand(
+                id, body.SellingPriceUsd, body.SalePortionQuantity), ct);
+            return Results.NoContent();
         });
 
         group.MapPatch("{id:guid}/selling-price", async (
@@ -264,10 +329,16 @@ public static class AdminRecipesEndpoints
     }
 
     public sealed record AddIngredientComponentRequest(
-        Guid IngredientId, decimal Quantity, string? Notes = null, int DisplayOrder = 0);
+        Guid IngredientId, decimal Quantity, string? Notes = null, int DisplayOrder = 0,
+        decimal WastePct = 0m);
 
     public sealed record AddSubRecipeComponentRequest(
-        Guid SubRecipeId, decimal Quantity, string? Notes = null, int DisplayOrder = 0);
+        Guid SubRecipeId, decimal Quantity, string? Notes = null, int DisplayOrder = 0,
+        decimal WastePct = 0m);
+
+    public sealed record UpdateComponentRequest(decimal Quantity, decimal WastePct = 0m, string? Notes = null);
+    public sealed record UpdateYieldRequest(decimal YieldQuantity);
+    public sealed record SetSaleTermsRequest(decimal? SellingPriceUsd, decimal? SalePortionQuantity);
 
     public sealed record UpdateSellingPriceRequest(decimal SellingPriceUsd);
     public sealed record ToggleOutOfStockRequest(bool OutOfStock);

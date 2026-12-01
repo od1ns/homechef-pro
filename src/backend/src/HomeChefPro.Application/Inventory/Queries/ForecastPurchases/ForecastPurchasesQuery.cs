@@ -81,7 +81,7 @@ public sealed class ForecastPurchasesHandler(
                 IReadOnlyDictionary<Guid, decimal> perServing;
                 try
                 {
-                    perServing = calculator.FlattenIngredients(item.DishId);
+                    perServing = calculator.FlattenForSaleUnit(item.DishId);
                 }
                 catch (DomainException)
                 {

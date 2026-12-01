@@ -12,7 +12,9 @@ public sealed record CreateSubRecipeCommand(
     string YieldUnit,
     int PrepTimeMinutes = 0,
     string? Description = null,
-    string? Category = null) : IRequest<Guid>;
+    string? Category = null,
+    decimal? SellingPriceUsd = null,
+    decimal? SalePortionQuantity = null) : IRequest<Guid>;
 
 public sealed class CreateSubRecipeValidator : AbstractValidator<CreateSubRecipeCommand>
 {
@@ -26,6 +28,11 @@ public sealed class CreateSubRecipeValidator : AbstractValidator<CreateSubRecipe
         RuleFor(x => x.PrepTimeMinutes).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Description).MaximumLength(4000);
         RuleFor(x => x.Category).MaximumLength(60);
+        RuleFor(x => x)
+            .Must(x => (x.SellingPriceUsd is null) == (x.SalePortionQuantity is null))
+            .WithMessage("El precio y la porción de venta van juntos: indica ambos o ninguno.");
+        RuleFor(x => x.SellingPriceUsd).GreaterThan(0).When(x => x.SellingPriceUsd is not null);
+        RuleFor(x => x.SalePortionQuantity).GreaterThan(0).When(x => x.SalePortionQuantity is not null);
     }
 }
 
@@ -42,6 +49,9 @@ public sealed class CreateSubRecipeHandler(IHomeChefProDbContext db, TimeProvide
             description: request.Description,
             category: request.Category,
             clock: clock);
+
+        if (request.SellingPriceUsd is { } price && request.SalePortionQuantity is { } portion)
+            recipe.SetSaleTerms(price, portion, clock);
 
         db.Recipes.Add(recipe);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);

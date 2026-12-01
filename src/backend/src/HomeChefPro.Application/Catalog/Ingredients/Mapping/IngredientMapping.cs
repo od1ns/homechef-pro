@@ -23,7 +23,8 @@ public static class IngredientMapping
             IsBelowReorderPoint: i.IsBelowReorderPoint,
             IsBelowMinimumStock: i.IsBelowMinimumStock,
             IsOutOfStock: i.IsOutOfStock,
-            Presentations: i.Presentations.Select(ToDto).ToArray());
+            Presentations: i.Presentations.Select(ToDto).ToArray(),
+            Kind: EnumDbMap<IngredientKind>.ToDb(i.Kind));
 
     public static IngredientPresentationDto ToDto(this IngredientPresentation p) =>
         new(

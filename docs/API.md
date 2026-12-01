@@ -63,6 +63,18 @@ Todos requieren rol `Admin`.
 
 - **Insumos**: `GET/POST /ingredients`, presentations, thresholds, deactivate.
 - **Recetas**: `GET/POST /recipes`, components, costo, out-of-stock.
+  - `PUT/DELETE /recipes/{id}/components/{componentId}` — editar cantidad neta,
+    merma (`wastePct`) y notas, o quitar el componente.
+  - `PATCH /recipes/{id}/yield` — rendimiento real de una preparación.
+  - `PUT /recipes/{id}/sale-terms` — precio + porción de venta de una
+    preparación (`sellingPriceUsd`, `salePortionQuantity`); ambos en `null` la
+    retiran de la venta.
+  - `GET /recipes/{id}/requirements?quantity=N` — insumos crudos para producir
+    N (unidad de rendimiento, o platos).
+  - `GET /recipes/{id}/cost` devuelve además `foodCostUsd`,
+    `packagingCostUsd`, `saleUnit` (costo y margen por unidad de venta),
+    `yieldPct` e `ingredientsWithoutCost`. Ver `docs/COSTEO.md`.
+- **Insumos**: `kind` (`food` | `packaging`) al crear; `PATCH /ingredients/{id}/kind`.
 - **Inventario**: `POST /inventory/purchases`, `POST /inventory/waste`.
 - **Compras**: `GET /purchasing/forecast`.
 - **Órdenes**: list, get, advance, receipt.pdf.

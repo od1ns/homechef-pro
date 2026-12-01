@@ -77,6 +77,16 @@ class RecipeSummary {
   final bool isOutOfStock;
   final String menuType;
   final List<String> tags; // Etapa 3
+  final double? yieldQuantity;
+  final String? yieldUnit;
+
+  /// Solo preparaciones vendibles: cuánto se entrega por [sellingPriceUsd],
+  /// en [yieldUnit]. Ya formateado en [salePortionLabel] ("1 kg").
+  final double? salePortionQuantity;
+  final String? salePortionLabel;
+
+  /// Se puede pedir desde el menú: plato, o preparación con precio y porción.
+  final bool isSellable;
 
   const RecipeSummary({
     required this.id,
@@ -90,6 +100,11 @@ class RecipeSummary {
     required this.isOutOfStock,
     required this.menuType,
     this.tags = const [],
+    this.yieldQuantity,
+    this.yieldUnit,
+    this.salePortionQuantity,
+    this.salePortionLabel,
+    this.isSellable = true,
   });
 
   factory RecipeSummary.fromJson(Map<String, dynamic> j) => RecipeSummary(
@@ -106,6 +121,14 @@ class RecipeSummary {
         tags: (j['tags'] as List<dynamic>? ?? const [])
             .map((t) => t as String)
             .toList(growable: false),
+        yieldQuantity: (j['yieldQuantity'] as num?)?.toDouble(),
+        yieldUnit: j['yieldUnit'] as String?,
+        salePortionQuantity: (j['salePortionQuantity'] as num?)?.toDouble(),
+        salePortionLabel: j['salePortionLabel'] as String?,
+        // Respuestas de un servidor anterior no traen el campo: ahí solo los
+        // platos eran vendibles.
+        isSellable: j['isSellable'] as bool? ??
+            !(j['isSubRecipe'] as bool? ?? false),
       );
 }
 
@@ -117,6 +140,12 @@ class RecipeComponent {
   final String? notes;
   final int displayOrder;
 
+  /// Porcentaje que se pierde al limpiar/pelar/cocinar (0 = sin merma).
+  final double wastePct;
+
+  /// Lo que realmente se consume: quantity / (1 - wastePct/100).
+  final double grossQuantity;
+
   const RecipeComponent({
     required this.id,
     required this.ingredientId,
@@ -124,7 +153,9 @@ class RecipeComponent {
     required this.quantity,
     required this.notes,
     required this.displayOrder,
-  });
+    this.wastePct = 0,
+    double? grossQuantity,
+  }) : grossQuantity = grossQuantity ?? quantity;
 
   factory RecipeComponent.fromJson(Map<String, dynamic> j) => RecipeComponent(
         id: j['id'] as String,
@@ -133,6 +164,8 @@ class RecipeComponent {
         quantity: (j['quantity'] as num).toDouble(),
         notes: j['notes'] as String?,
         displayOrder: (j['displayOrder'] as num?)?.toInt() ?? 0,
+        wastePct: (j['wastePct'] as num?)?.toDouble() ?? 0,
+        grossQuantity: (j['grossQuantity'] as num?)?.toDouble(),
       );
 }
 
@@ -154,6 +187,9 @@ class Recipe {
   final List<RecipeComponent> components;
   final List<RecipeModifier> modifiers; // Etapa 2
   final List<String> tags;              // Etapa 3
+  final double? salePortionQuantity;
+  final String? salePortionLabel;
+  final bool isSellable;
 
   const Recipe({
     required this.id,
@@ -173,6 +209,9 @@ class Recipe {
     required this.components,
     this.modifiers = const [],
     this.tags = const [],
+    this.salePortionQuantity,
+    this.salePortionLabel,
+    this.isSellable = true,
   });
 
   factory Recipe.fromJson(Map<String, dynamic> j) => Recipe(
@@ -199,6 +238,10 @@ class Recipe {
         tags: (j['tags'] as List<dynamic>? ?? const [])
             .map((t) => t as String)
             .toList(growable: false),
+        salePortionQuantity: (j['salePortionQuantity'] as num?)?.toDouble(),
+        salePortionLabel: j['salePortionLabel'] as String?,
+        isSellable: j['isSellable'] as bool? ??
+            !(j['isSubRecipe'] as bool? ?? false),
       );
 }
 
@@ -737,6 +780,10 @@ class IngredientSummary {
   final bool isBelowMinimumStock;
   final bool isOutOfStock;
 
+  /// 'food' (comida) o 'packaging' (empaque: envase, bolsa, etiqueta).
+  final String kind;
+  bool get isPackaging => kind == 'packaging';
+
   const IngredientSummary({
     required this.id,
     required this.name,
@@ -749,6 +796,7 @@ class IngredientSummary {
     required this.isBelowReorderPoint,
     required this.isBelowMinimumStock,
     required this.isOutOfStock,
+    this.kind = 'food',
   });
 
   factory IngredientSummary.fromJson(Map<String, dynamic> j) => IngredientSummary(
@@ -763,6 +811,7 @@ class IngredientSummary {
         isBelowReorderPoint: j['isBelowReorderPoint'] as bool? ?? false,
         isBelowMinimumStock: j['isBelowMinimumStock'] as bool? ?? false,
         isOutOfStock: j['isOutOfStock'] as bool? ?? false,
+        kind: j['kind'] as String? ?? 'food',
       );
 }
 
@@ -811,6 +860,8 @@ class IngredientDetail {
   final bool isBelowMinimumStock;
   final bool isOutOfStock;
   final List<IngredientPresentation> presentations;
+  final String kind;
+  bool get isPackaging => kind == 'packaging';
 
   const IngredientDetail({
     required this.id,
@@ -826,6 +877,7 @@ class IngredientDetail {
     required this.isBelowMinimumStock,
     required this.isOutOfStock,
     required this.presentations,
+    this.kind = 'food',
   });
 
   factory IngredientDetail.fromJson(Map<String, dynamic> j) => IngredientDetail(
@@ -845,6 +897,7 @@ class IngredientDetail {
         presentations: (j['presentations'] as List<dynamic>? ?? const [])
             .map((p) => IngredientPresentation.fromJson(p as Map<String, dynamic>))
             .toList(growable: false),
+        kind: j['kind'] as String? ?? 'food',
       );
 }
 
@@ -853,14 +906,26 @@ class IngredientDetail {
 // =====================================================================
 
 class RecipeCostLine {
-  final String kind; // "ingredient" | "sub_recipe"
+  final String kind; // "ingredient" | "packaging" | "sub_recipe"
   final String refId;
   final String refName;
+
+  /// Cantidad neta de la receta.
   final double quantity;
   final String unitLabel;
   final double unitCostUsd;
   final double lineCostUsd;
   final RecipeCost? subBreakdown;
+  final double wastePct;
+
+  /// Cantidad que realmente se consume y se costea (con merma).
+  final double grossQuantity;
+
+  /// false = insumo sin compras registradas: su costo cuenta como 0.
+  final bool hasCost;
+
+  bool get isPackaging => kind == 'packaging';
+  bool get isSubRecipe => kind == 'sub_recipe';
 
   const RecipeCostLine({
     required this.kind,
@@ -871,7 +936,10 @@ class RecipeCostLine {
     required this.unitCostUsd,
     required this.lineCostUsd,
     required this.subBreakdown,
-  });
+    this.wastePct = 0,
+    double? grossQuantity,
+    this.hasCost = true,
+  }) : grossQuantity = grossQuantity ?? quantity;
 
   factory RecipeCostLine.fromJson(Map<String, dynamic> j) => RecipeCostLine(
         kind: j['kind'] as String? ?? 'ingredient',
@@ -884,9 +952,54 @@ class RecipeCostLine {
         subBreakdown: j['subBreakdown'] is Map<String, dynamic>
             ? RecipeCost.fromJson(j['subBreakdown'] as Map<String, dynamic>)
             : null,
+        wastePct: (j['wastePct'] as num?)?.toDouble() ?? 0,
+        grossQuantity: (j['grossQuantity'] as num?)?.toDouble(),
+        hasCost: j['hasCost'] as bool? ?? true,
       );
 }
 
+/// Costo y margen de UNA unidad de venta: un plato, o una porción de venta
+/// de una preparación (por ejemplo 1 kg de salsa en su envase).
+class RecipeSaleUnitCost {
+  final double portionQuantity;
+  final String? portionUnit;
+  final String portionLabel;
+  final double foodCostUsd;
+  final double packagingCostUsd;
+  final double totalCostUsd;
+  final double sellingPriceUsd;
+  final double grossProfitUsd;
+  final double grossMarginPct;
+
+  const RecipeSaleUnitCost({
+    required this.portionQuantity,
+    required this.portionUnit,
+    required this.portionLabel,
+    required this.foodCostUsd,
+    required this.packagingCostUsd,
+    required this.totalCostUsd,
+    required this.sellingPriceUsd,
+    required this.grossProfitUsd,
+    required this.grossMarginPct,
+  });
+
+  factory RecipeSaleUnitCost.fromJson(Map<String, dynamic> j) =>
+      RecipeSaleUnitCost(
+        portionQuantity: (j['portionQuantity'] as num?)?.toDouble() ?? 1,
+        portionUnit: j['portionUnit'] as String?,
+        portionLabel: j['portionLabel'] as String? ?? '',
+        foodCostUsd: (j['foodCostUsd'] as num?)?.toDouble() ?? 0,
+        packagingCostUsd: (j['packagingCostUsd'] as num?)?.toDouble() ?? 0,
+        totalCostUsd: (j['totalCostUsd'] as num?)?.toDouble() ?? 0,
+        sellingPriceUsd: (j['sellingPriceUsd'] as num?)?.toDouble() ?? 0,
+        grossProfitUsd: (j['grossProfitUsd'] as num?)?.toDouble() ?? 0,
+        grossMarginPct: (j['grossMarginPct'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+/// Plato: [totalCostUsd] = costo de un plato (comida + empaque).
+/// Preparación: [totalCostUsd] = comida de una tanda; su empaque va aparte
+/// en [packagingCostUsd] y solo cuenta en [saleUnit].
 class RecipeCost {
   final String recipeId;
   final String recipeName;
@@ -896,6 +1009,19 @@ class RecipeCost {
   final String? yieldUnit;
   final double? costPerYieldUnit;
   final List<RecipeCostLine> lines;
+  final double foodCostUsd;
+  final double packagingCostUsd;
+
+  /// Suma de lo que entra a la tanda, cuando todo está en la unidad del
+  /// rendimiento; y qué porcentaje de eso queda listo.
+  final double? inputQuantity;
+  final double? yieldPct;
+
+  /// null si la receta no está a la venta.
+  final RecipeSaleUnitCost? saleUnit;
+
+  /// Insumos sin compras registradas (cuentan como costo 0).
+  final List<String> ingredientsWithoutCost;
 
   const RecipeCost({
     required this.recipeId,
@@ -906,6 +1032,12 @@ class RecipeCost {
     required this.yieldUnit,
     required this.costPerYieldUnit,
     required this.lines,
+    this.foodCostUsd = 0,
+    this.packagingCostUsd = 0,
+    this.inputQuantity,
+    this.yieldPct,
+    this.saleUnit,
+    this.ingredientsWithoutCost = const [],
   });
 
   factory RecipeCost.fromJson(Map<String, dynamic> j) => RecipeCost(
@@ -918,6 +1050,96 @@ class RecipeCost {
         costPerYieldUnit: (j['costPerYieldUnit'] as num?)?.toDouble(),
         lines: (j['lines'] as List<dynamic>? ?? const [])
             .map((l) => RecipeCostLine.fromJson(l as Map<String, dynamic>))
+            .toList(growable: false),
+        foodCostUsd: (j['foodCostUsd'] as num?)?.toDouble() ??
+            (j['totalCostUsd'] as num?)?.toDouble() ??
+            0,
+        packagingCostUsd: (j['packagingCostUsd'] as num?)?.toDouble() ?? 0,
+        inputQuantity: (j['inputQuantity'] as num?)?.toDouble(),
+        yieldPct: (j['yieldPct'] as num?)?.toDouble(),
+        saleUnit: j['saleUnit'] is Map<String, dynamic>
+            ? RecipeSaleUnitCost.fromJson(j['saleUnit'] as Map<String, dynamic>)
+            : null,
+        ingredientsWithoutCost:
+            (j['ingredientsWithoutCost'] as List<dynamic>? ?? const [])
+                .map((n) => n as String)
+                .toList(growable: false),
+      );
+}
+
+/// Respuesta a "¿cuánto necesito para producir X?".
+class RecipeRequirementLine {
+  final String ingredientId;
+  final String ingredientName;
+  final String useUnit;
+  final bool isPackaging;
+  final double quantity;
+  final double unitCostUsd;
+  final double costUsd;
+  final double currentStock;
+  final bool hasEnoughStock;
+
+  const RecipeRequirementLine({
+    required this.ingredientId,
+    required this.ingredientName,
+    required this.useUnit,
+    required this.isPackaging,
+    required this.quantity,
+    required this.unitCostUsd,
+    required this.costUsd,
+    required this.currentStock,
+    required this.hasEnoughStock,
+  });
+
+  factory RecipeRequirementLine.fromJson(Map<String, dynamic> j) =>
+      RecipeRequirementLine(
+        ingredientId: j['ingredientId'] as String,
+        ingredientName: j['ingredientName'] as String? ?? '',
+        useUnit: j['useUnit'] as String? ?? '',
+        isPackaging: j['isPackaging'] as bool? ?? false,
+        quantity: (j['quantity'] as num?)?.toDouble() ?? 0,
+        unitCostUsd: (j['unitCostUsd'] as num?)?.toDouble() ?? 0,
+        costUsd: (j['costUsd'] as num?)?.toDouble() ?? 0,
+        currentStock: (j['currentStock'] as num?)?.toDouble() ?? 0,
+        hasEnoughStock: j['hasEnoughStock'] as bool? ?? true,
+      );
+}
+
+class RecipeRequirements {
+  final String recipeId;
+  final String recipeName;
+  final bool isSubRecipe;
+  final double targetQuantity;
+  final String targetUnit;
+  final double batches;
+  final double totalCostUsd;
+  final double costPerUnitUsd;
+  final List<RecipeRequirementLine> lines;
+
+  const RecipeRequirements({
+    required this.recipeId,
+    required this.recipeName,
+    required this.isSubRecipe,
+    required this.targetQuantity,
+    required this.targetUnit,
+    required this.batches,
+    required this.totalCostUsd,
+    required this.costPerUnitUsd,
+    required this.lines,
+  });
+
+  factory RecipeRequirements.fromJson(Map<String, dynamic> j) =>
+      RecipeRequirements(
+        recipeId: j['recipeId'] as String,
+        recipeName: j['recipeName'] as String? ?? '',
+        isSubRecipe: j['isSubRecipe'] as bool? ?? false,
+        targetQuantity: (j['targetQuantity'] as num?)?.toDouble() ?? 0,
+        targetUnit: j['targetUnit'] as String? ?? '',
+        batches: (j['batches'] as num?)?.toDouble() ?? 0,
+        totalCostUsd: (j['totalCostUsd'] as num?)?.toDouble() ?? 0,
+        costPerUnitUsd: (j['costPerUnitUsd'] as num?)?.toDouble() ?? 0,
+        lines: (j['lines'] as List<dynamic>? ?? const [])
+            .map((l) => RecipeRequirementLine.fromJson(l as Map<String, dynamic>))
             .toList(growable: false),
       );
 }

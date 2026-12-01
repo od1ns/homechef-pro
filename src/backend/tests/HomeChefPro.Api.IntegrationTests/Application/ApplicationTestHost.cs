@@ -29,6 +29,9 @@ public sealed class ApplicationTestHost : IAsyncDisposable
         // F-23: stub de IUploadUrlBuilder para tests via MediatR direct (no llaman AddInfrastructure).
         services.AddSingleton<HomeChefPro.Application.Uploads.Abstractions.IUploadUrlBuilder>(
             new TestUploadUrlBuilder());
+        // Etapa 5: las pruebas vía MediatR no llaman AddInfrastructure, así que
+        // registramos aquí un servicio de notificaciones que no hace nada.
+        services.AddSingleton<INotificationService>(new NoOpNotificationService());
         _root = services.BuildServiceProvider();
         Scope = _root.CreateScope();
     }
@@ -50,7 +53,13 @@ public sealed class ApplicationTestHost : IAsyncDisposable
             $"/api/uploads/{chefId:N}/recipes/{filename}";
     }
 
-        private sealed class NullLoggerProvider : ILoggerProvider
+    private sealed class NoOpNotificationService : INotificationService
+    {
+        public Task NotifyOrderAsync(Guid orderId, string title, string body, CancellationToken ct = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class NullLoggerProvider : ILoggerProvider
     {
         public static NullLoggerProvider Instance { get; } = new();
         public ILogger CreateLogger(string categoryName) => Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;

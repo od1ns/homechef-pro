@@ -321,6 +321,8 @@ class HcpApi {
     int prepTimeMinutes = 0,
     String? description,
     String? category,
+    double? sellingPriceUsd,
+    double? salePortionQuantity,
   }) async {
     final body = await _client.post('/api/admin/recipes/sub-recipes', body: {
       'name': name,
@@ -329,6 +331,9 @@ class HcpApi {
       'prepTimeMinutes': prepTimeMinutes,
       if (description != null) 'description': description,
       if (category != null) 'category': category,
+      if (sellingPriceUsd != null) 'sellingPriceUsd': sellingPriceUsd,
+      if (salePortionQuantity != null)
+        'salePortionQuantity': salePortionQuantity,
     });
     return (body as Map<String, dynamic>)['id'] as String;
   }
@@ -339,6 +344,7 @@ class HcpApi {
     required double quantity,
     String? notes,
     int displayOrder = 0,
+    double wastePct = 0,
   }) async {
     final body = await _client.post(
       '/api/admin/recipes/$recipeId/components/ingredient',
@@ -347,6 +353,7 @@ class HcpApi {
         'quantity': quantity,
         if (notes != null) 'notes': notes,
         'displayOrder': displayOrder,
+        'wastePct': wastePct,
       },
     );
     return (body as Map<String, dynamic>)['id'] as String;
@@ -358,6 +365,7 @@ class HcpApi {
     required double quantity,
     String? notes,
     int displayOrder = 0,
+    double wastePct = 0,
   }) async {
     final body = await _client.post(
       '/api/admin/recipes/$recipeId/components/sub-recipe',
@@ -366,9 +374,70 @@ class HcpApi {
         'quantity': quantity,
         if (notes != null) 'notes': notes,
         'displayOrder': displayOrder,
+        'wastePct': wastePct,
       },
     );
     return (body as Map<String, dynamic>)['id'] as String;
+  }
+
+  /// Cambia cantidad neta, merma y notas de un componente.
+  Future<void> adminUpdateComponent({
+    required String recipeId,
+    required String componentId,
+    required double quantity,
+    double wastePct = 0,
+    String? notes,
+  }) async {
+    await _client.put(
+      '/api/admin/recipes/$recipeId/components/$componentId',
+      body: {
+        'quantity': quantity,
+        'wastePct': wastePct,
+        'notes': notes,
+      },
+    );
+  }
+
+  Future<void> adminRemoveComponent({
+    required String recipeId,
+    required String componentId,
+  }) async {
+    await _client.delete('/api/admin/recipes/$recipeId/components/$componentId');
+  }
+
+  /// Rendimiento real de una preparación (cuánto queda listo por tanda).
+  Future<void> adminUpdateYield(String recipeId, double yieldQuantity) async {
+    await _client.patch(
+      '/api/admin/recipes/$recipeId/yield',
+      body: {'yieldQuantity': yieldQuantity},
+    );
+  }
+
+  /// Venta directa de una preparación. Ambos valores en null la retiran de
+  /// la venta (sigue sirviendo como componente de otros platos).
+  Future<void> adminSetSaleTerms(
+    String recipeId, {
+    required double? sellingPriceUsd,
+    required double? salePortionQuantity,
+  }) async {
+    await _client.put(
+      '/api/admin/recipes/$recipeId/sale-terms',
+      body: {
+        'sellingPriceUsd': sellingPriceUsd,
+        'salePortionQuantity': salePortionQuantity,
+      },
+    );
+  }
+
+  /// "¿Cuánto necesito para obtener [quantity]?" — en la unidad de
+  /// rendimiento de la preparación, o número de platos si es un plato.
+  Future<RecipeRequirements> adminGetRecipeRequirements(
+      String recipeId, double quantity) async {
+    final body = await _client.get(
+      '/api/admin/recipes/$recipeId/requirements',
+      query: {'quantity': quantity.toString()},
+    );
+    return RecipeRequirements.fromJson(body as Map<String, dynamic>);
   }
 
   Future<void> adminUpdateSellingPrice(String recipeId, double sellingPriceUsd) async {
@@ -497,15 +566,25 @@ class HcpApi {
     double reorderPointUseUnit = 0,
     double minimumStockUseUnit = 0,
     String? description,
+    String kind = 'food',
   }) async {
     final body = await _client.post('/api/admin/ingredients', body: {
       'name': name,
       'useUnit': useUnit,
+      'kind': kind,
       'reorderPointUseUnit': reorderPointUseUnit,
       'minimumStockUseUnit': minimumStockUseUnit,
       if (description != null) 'description': description,
     });
     return (body as Map<String, dynamic>)['id'] as String;
+  }
+
+  /// Marca un insumo como comida ('food') o empaque ('packaging').
+  Future<void> adminChangeIngredientKind(String ingredientId, String kind) async {
+    await _client.patch(
+      '/api/admin/ingredients/$ingredientId/kind',
+      body: {'kind': kind},
+    );
   }
 
   Future<String> adminAddPresentation({

@@ -23,6 +23,8 @@ public sealed class IngredientConfiguration : IEntityTypeConfiguration<Ingredien
         builder.Property(x => x.Description);
 
         builder.Property(x => x.UseUnit).HasMaxLength(10).IsRequired().HasEnumDbValueConversion();
+        builder.Property(x => x.Kind).HasMaxLength(12).IsRequired().HasEnumDbValueConversion();
+        builder.Ignore(x => x.IsPackaging);
 
         builder.Property(x => x.CurrentStockUseUnit).HasColumnType("numeric(14,4)");
         builder.Property(x => x.ReorderPointUseUnit).HasColumnType("numeric(14,4)");

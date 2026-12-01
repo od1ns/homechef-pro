@@ -22,6 +22,7 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.Property(x => x.DishId).IsRequired();
         builder.Property(x => x.DishNameSnapshot).HasMaxLength(200).IsRequired();
         builder.Property(x => x.UnitPriceUsd).HasColumnType("numeric(12,4)");
+        builder.Property(x => x.UnitCostUsd).HasColumnType("numeric(12,4)");
         builder.Property(x => x.Quantity);
         builder.Property(x => x.LineTotalUsd).HasColumnType("numeric(12,4)");
         builder.Property(x => x.ItemNotes);
