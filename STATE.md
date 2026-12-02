@@ -179,12 +179,12 @@ git status
 git log --oneline -10
 
 # Tests integration (debe ser 69/69)
-cd "C:\Users\Toor\source\repos\MasterClaude\HomeChef Pro\src\backend"
+cd "D:\Desarrollo\HomeChef Pro\src\backend"
 dotnet test tests\HomeChefPro.Api.IntegrationTests\HomeChefPro.Api.IntegrationTests.csproj `
     --filter "Category=Integration" --logger "console;verbosity=minimal" 2>&1 | Select-Object -Last 4
 
 # Staging local
-cd "C:\Users\Toor\source\repos\MasterClaude\HomeChef Pro\deploy"
+cd "D:\Desarrollo\HomeChef Pro\deploy"
 docker compose --env-file .env.staging.local `
     -f docker-compose.yml -f docker-compose.staging.yml `
     up -d --build api
@@ -194,7 +194,7 @@ cloudflared tunnel --url http://localhost:8080
 # IMPORTANTE: actualizar ALLOWED_HOSTS y CORS en .env.staging.local con la URL nueva.
 
 # Compilar AAB Android
-cd "C:\Users\Toor\source\repos\MasterClaude\HomeChef Pro\src\frontend\client_app"
+cd "D:\Desarrollo\HomeChef Pro\src\frontend\client_app"
 flutter build appbundle --release `
     --dart-define=HCP_API_BASE=https://<tunnel-url>.trycloudflare.com
 # Output: build\app\outputs\bundle\release\app-release.aab

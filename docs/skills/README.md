@@ -11,7 +11,7 @@ Para que cualquier conversación pueda invocar estas skills (no solo dentro del 
 
 **Windows (PowerShell)**
 ```powershell
-$src = "C:\Users\Toor\source\repos\MasterClaude\HomeChef Pro\docs\skills"
+$src = "D:\Desarrollo\HomeChef Pro\docs\skills"
 # Carpeta destino: ajustar al path real de skills/user de tu Cowork
 $dst = "$env:APPDATA\Claude\local-agent-mode-sessions\skills-plugin\<plugin-id>\<session-id>\skills\user"
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
